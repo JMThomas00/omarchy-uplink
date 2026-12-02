@@ -699,10 +699,34 @@ BarWidget {
   }
 
   function _checkRemoteDesktop() {
-    if (remoteDesktopCheckProc.running) return
-    remoteDesktopCheckProc.command = ["which", "xfreerdp3"]
-    remoteDesktopCheckProc.running = true
+    if (!remoteDesktopCheckProc.running) {
+      remoteDesktopCheckProc.command = ["which", "xfreerdp3"]
+      remoteDesktopCheckProc.running = true
+    }
+    if (!gliffCheckProc.running) gliffCheckProc.running = true
   }
+
+  // Room for the popup's scrollbar, only while the host list is taller than
+  // the popup (see contentFlick/panel.contentWidth). Height doesn't depend
+  // on width here, so this can't feed back into itself.
+  readonly property real _listScrollGutter: contentFlick.interactive
+    ? listScrollBar.implicitWidth + Style.spacing.xs : 0
+
+  // gliff: Omarchy's own Hyprland remote desktop over SSH (an Omarchy base
+  // package). Only Omarchy machines run gliff-server, so it's a per-bookmark
+  // protocol choice rather than a button on every SSH row.
+  property bool gliffAvailable: true
+
+  Process {
+    id: gliffCheckProc
+    command: ["which", "gliff"]
+    onExited: function(exitCode) { root.gliffAvailable = exitCode === 0 }
+  }
+
+  // Absolute path of bin/rdp-action.sh (see that file). The plugin's own URL
+  // may be file:// or qs:// depending on how the shell loaded it.
+  readonly property string _rdpActionScript:
+    decodeURIComponent(Qt.resolvedUrl("bin/rdp-action.sh").toString().replace(/^[a-z]+:\/\//, ""))
 
   Component {
     id: remoteDesktopProcComponent
@@ -773,6 +797,7 @@ BarWidget {
   // Domain/Username/Password prompt, then xfreerdp3 opens its own separate
   // window for the actual remote desktop session once authenticated.
   function launchRemoteDesktop(protocol, hostname, rdpPort, rdpUser, rdpPassword, alias) {
+    if (protocol === "gliff") { root.launchGliff(alias); return }
     if (!hostname || protocol !== "rdp") return
     var vArg = "/v:" + hostname + (rdpPort && rdpPort !== "3389" ? ":" + rdpPort : "")
     var args = ["xfreerdp3", vArg,
@@ -781,19 +806,22 @@ BarWidget {
       // this alone is silently handled with no interactive prompt either
       // way, so it doesn't need the terminal the credential prompt does.
       "/cert:tofu",
-      // Without these, xfreerdp3 defaults to a small fixed-size window
-      // (reported live: the actual remote desktop rendered tiny in a
-      // corner of the screen). +f is real fullscreen, with its own
-      // documented toggle (Ctrl+Alt+Enter) rather than trapping the user
-      // in it; /dynamic-resolution means toggling out to a resizable
-      // window and resizing it live-resizes the remote session too,
-      // instead of just scaling/black-bars. (A fixed 1920x1080 was tried
-      // as a live diagnostic for Sequoia's black-screen-with-cursor-only
-      // symptom -- ruled OUT as the cause: identical black screen at a
-      // completely standard resolution. See DEV_TESTING.md -- this looks
-      // like a server-side Windows/GPU RDS issue, not a client resolution
-      // mismatch, so reverted to the normal fullscreen behavior.)
-      "+f", "/dynamic-resolution",
+      // Windowed, NOT +f. Fullscreen xfreerdp3 grabs the keyboard and
+      // Hyprland honours that as a shortcuts inhibitor, so Super went to
+      // Windows and there was no keyboard way back to the desktop. A
+      // window only holds the keyboard while focused: with focus-follows-
+      // mouse, moving the pointer off it hands Super back to Hyprland. It
+      // opens on its own empty workspace (see _openOnEmptyWorkspace), so
+      // it still fills the monitor as a tiled window, and
+      // /dynamic-resolution live-resizes the remote session to whatever
+      // the tile/window is -- which is also what keeps it from rendering
+      // tiny in a corner the way a bare fixed-size window did. (A fixed
+      // 1920x1080 was ruled OUT as the cause of Sequoia's black-screen-
+      // with-cursor-only symptom -- see DEV_TESTING.md.)
+      "/dynamic-resolution",
+      // Ctrl+Alt+Enter still toggles real fullscreen on demand, and back.
+      // (No /floatbar: tried live, its minimize/close bar never appears
+      // over a fullscreen window under Hyprland/Xwayland.)
       // Forces NTLM, skipping xfreerdp3's own default Kerberos attempt
       // entirely. A UPN-style rdpUser (a Microsoft Account login like
       // "j.m.thomas@comcast.net", not a real domain-joined AD account)
@@ -827,6 +855,16 @@ BarWidget {
     // is exactly what broke a real connection attempt: every login
     // silently failed until rdpUser was actually set on the bookmark.
     if (rdpUser) args.push("/u:" + rdpUser)
+    // Super key -> Omarchy ("system", from the switch in the popup header):
+    // without the keyboard grab, Xwayland never asks Hyprland to inhibit
+    // shortcuts, so Super+drag, workspace switching and every other binding
+    // keep working even with the pointer over the session (fullscreen too).
+    // The remote loses its Windows key; Ctrl+Esc still opens Start.
+    if (settingsStore.superKeyTarget === "system") args.push("-grab-keyboard")
+    // Host mode: Shift+Esc flips Super between the remote and Omarchy live,
+    // matching gliff's own release hotkey (bin/rdp-action.sh does the flip).
+    // Pointless in System mode -- there's no grab to release.
+    else args.push("/action-script:" + root._rdpActionScript)
     var command
     var detached = false
     if (rdpPassword) {
@@ -863,14 +901,65 @@ BarWidget {
       // on this).
       command = ["/usr/share/omarchy/bin/omarchy-launch-terminal"].concat(args)
     }
-    var proc = remoteDesktopProcComponent.createObject(root, { command: command, hostAlias: alias || hostname, startedAt: Date.now(), detachedLaunch: detached })
-    proc.running = true
-    // Fed after running=true, not before -- Quickshell's own stdin pipe is
-    // only meaningful once the process is actually started, and the OS
-    // pipe buffers this regardless of exactly when xfreerdp3 itself gets
-    // around to reading it (confirmed live: identical behavior whether
-    // piped in before or immediately after launch).
-    if (detached && rdpPassword) proc.write(rdpPassword + "\n")
+    _openOnEmptyWorkspace(function() {
+      var proc = remoteDesktopProcComponent.createObject(root, { command: command, hostAlias: alias || hostname, startedAt: Date.now(), detachedLaunch: detached })
+      proc.running = true
+      // Fed after running=true, not before -- Quickshell's own stdin pipe is
+      // only meaningful once the process is actually started, and the OS
+      // pipe buffers this regardless of exactly when xfreerdp3 itself gets
+      // around to reading it (confirmed live: identical behavior whether
+      // piped in before or immediately after launch).
+      if (detached && rdpPassword) proc.write(rdpPassword + "\n")
+    })
+  }
+
+  // Switch to the first empty workspace on the CURRENT monitor before the
+  // session (or its credential terminal) maps, so it gets a whole monitor
+  // as a tiled window. Omarchy gives each monitor its own block of ten
+  // workspace ids (block*10 + 1..10, see default/hypr/monitor-workspaces.lua),
+  // so this stays inside the active workspace's block rather than using
+  // Hyprland's own `empty` selector, which knows nothing of those blocks.
+  // Stays put when the current workspace is already empty, and when the
+  // block is full. The launch waits for this to finish so nothing maps on
+  // the old workspace first; any failure (no hyprctl/jq) still launches.
+  readonly property string _emptyWorkspaceScript:
+    'ws=$(hyprctl activeworkspace -j | jq -r ".id // empty") || exit 0\n' +
+    '[[ $ws =~ ^[0-9]+$ ]] || exit 0\n' +
+    'used=$(hyprctl workspaces -j | jq -r ".[] | select(.windows > 0) | .id") || exit 0\n' +
+    'grep -qx "$ws" <<<"$used" || exit 0\n' +
+    'base=$(( (ws - 1) / 10 * 10 ))\n' +
+    'for id in $(seq $((base + 1)) $((base + 10))); do\n' +
+    '  grep -qx "$id" <<<"$used" && continue\n' +
+    '  hyprctl dispatch "hl.dsp.focus({ workspace = \\"$id\\" })" >/dev/null\n' +
+    '  exit 0\n' +
+    'done\n'
+
+  Component {
+    id: workspaceSwitchComponent
+    Process {
+      id: wsProc
+      property var then: null
+      command: ["bash", "-c", root._emptyWorkspaceScript]
+      onExited: { if (wsProc.then) wsProc.then(); wsProc.destroy() }
+    }
+  }
+
+  function _openOnEmptyWorkspace(then) {
+    var p = workspaceSwitchComponent.createObject(root, { then: then })
+    if (!p) { then(); return }
+    p.running = true
+  }
+
+  // `gliff <alias>`: gliff ssh-es to the ~/.ssh/config alias itself and
+  // spawns gliff-server there, so key auth and every Host-block setting
+  // apply as-is. Its own release hotkey (Shift+Esc; click the window to
+  // recapture) handles the Super key. "--" so an alias can never be read as
+  // an option; gliff reports its own connection errors in its window.
+  function launchGliff(alias) {
+    if (!alias || !root.gliffAvailable) return
+    root._openOnEmptyWorkspace(function() {
+      Quickshell.execDetached(["gliff", "--", String(alias)])
+    })
   }
 
   // ------------------------------------------------------------------ ping
@@ -1275,7 +1364,10 @@ BarWidget {
     bar: root.bar
     centerOnBar: root.barSection === "center"
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(570))
+    // Widened by a gutter while the list overflows, so the scrollbar gets
+    // its own lane instead of drawing over every row's right-hand buttons
+    // (gear/notes icons and the RDP button, reported live).
+    contentWidth: panel.fittedContentWidth(Style.space(570) + root._listScrollGutter)
     contentHeight: panel.fittedContentHeight(
       contentLoader.item ? contentLoader.item.implicitHeight : Style.space(120),
       Style.space(560))
@@ -1323,11 +1415,11 @@ BarWidget {
         contentHeight: contentLoader.item ? contentLoader.item.implicitHeight : 0
         interactive: contentHeight > height
 
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar { id: listScrollBar; policy: ScrollBar.AsNeeded }
 
         Loader {
           id: contentLoader
-          width: parent.width
+          width: parent.width - root._listScrollGutter
           sourceComponent: hostListComponent
         }
       }
@@ -1344,6 +1436,7 @@ BarWidget {
           opensshAvailable: root.opensshAvailable
           fileManagerAvailable: root.fileManagerAvailable
           remoteDesktopAvailable: root.remoteDesktopAvailable
+          gliffAvailable: root.gliffAvailable
           onConnectRequested: function(alias) { root.connectToHost(alias) }
           onBrowseRequested: function(uri) { root.openFileManager(uri) }
           onRemoteDesktopRequested: function(protocol, hostname, port, user, password, alias) { root.launchRemoteDesktop(protocol, hostname, port, user, password, alias) }

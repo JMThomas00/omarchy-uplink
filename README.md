@@ -47,6 +47,9 @@ connections too, right alongside them.
   RDP and an "RDP" button appears next to SSH. Needs `freerdp`
   installed (`sudo pacman -S freerdp`); the button just doesn't appear
   otherwise. See its own section below.
+- **Omarchy-to-Omarchy remote desktop (gliff)** -- set a bookmark's
+  protocol to GLIFF and its button opens `gliff <host>`, Omarchy's own
+  Hyprland remote desktop over SSH (ships with Omarchy). See below.
 - **Export/import your bookmarks** as a plain JSON file.
 - **Restore a previous `~/.ssh/config`** from one of the last 15 automatic
   backups, right from the settings panel -- no terminal needed. Restoring
@@ -80,6 +83,7 @@ tool it needs isn't installed, with one deliberate exception (see below).
 | `nautilus` | Browse (SFTP) button | Yes -- ships with Omarchy already. |
 | `sshpass` | Non-interactive login for a bookmark with a stored SSH password (optional even among optional features -- SSH still works without it, just prompts interactively) | No -- `sudo pacman -S sshpass` |
 | `freerdp` (provides `xfreerdp3`) | RDP button, and its audio/video | No -- `sudo pacman -S freerdp` |
+| `gliff` | GLIFF button (remote desktop to another Omarchy machine) | Yes -- an Omarchy base package, on both ends. |
 
 Get every feature working in one shot (`nautilus` is included too, in
 case you're on a non-stock setup that's missing it):
@@ -220,6 +224,29 @@ use each bookmark's delete button before uninstalling.
 - The status dot for an RDP-protocol bookmark checks the **RDP port**,
   not SSH -- so a Windows box with no SSH server at all still shows
   correctly green/red based on whether RDP itself is actually reachable.
+
+- **Opens as a window on its own workspace** -- Uplink switches to the
+  first empty workspace on the current monitor first, so the session
+  fills it as a tiled window, and the remote resolution follows the
+  window's size (float it and resize freely). **Ctrl+Alt+Enter** toggles
+  fullscreen.
+- **Super key:** in a window, Omarchy's Super shortcuts keep working over
+  the session, and a lone Super tap reaches Windows (Start menu). For
+  fullscreen, the **RDP fullscreen Super key** switch in the popup header
+  decides: **Host** gives Super to the remote machine, and **Shift+Esc**
+  flips it back to Omarchy (and again to return it) -- the same hotkey
+  gliff uses; **System** keeps it with Omarchy. Takes effect from the next
+  connection.
+
+### Omarchy-to-Omarchy remote desktop (gliff)
+
+- Set a bookmark's **Connect via** to **GLIFF** for another Omarchy
+  machine. Its button runs `gliff <alias>` on an empty workspace: gliff
+  connects over the same `~/.ssh/config` entry as SSH and starts
+  `gliff-server` on the other end, so there's no extra port or password.
+- It mirrors the other machine's focused screen (whoever is logged in
+  there sees Omarchy's remote-session indicator). **Shift+Esc** hands
+  the keyboard back to your desktop; click the window to recapture it.
 
 #### Troubleshooting: black screen with only a moving cursor
 

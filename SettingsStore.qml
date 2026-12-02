@@ -21,6 +21,12 @@ Item {
   property var collapsedGroups: []
   property bool collapsedConfigHosts: false
   property bool notifyStatusChanges: false
+  // Who gets Super combos in a FULLSCREEN RDP session: "host" (the remote
+  // machine -- xfreerdp3's keyboard grab, Shift+Esc flips it live) or
+  // "system" (Omarchy keeps them -- xfreerdp3 runs with -grab-keyboard).
+  // A windowed session behaves the same either way. Read at launch, so it
+  // applies to the next session.
+  property string superKeyTarget: "host"
 
   property bool loaded: false
 
@@ -51,6 +57,7 @@ Item {
       root.collapsedGroups = Array.isArray(doc.collapsedGroups) ? doc.collapsedGroups : []
       root.collapsedConfigHosts = !!doc.collapsedConfigHosts
       root.notifyStatusChanges = !!doc.notifyStatusChanges
+      root.superKeyTarget = doc.superKeyTarget === "system" ? "system" : "host"
     } catch (e) {
       root.probeIntervalSec = root.defaultProbeIntervalSec
       root.popupProbeIntervalSec = root.defaultPopupProbeIntervalSec
@@ -58,6 +65,7 @@ Item {
       root.collapsedGroups = []
       root.collapsedConfigHosts = false
       root.notifyStatusChanges = false
+      root.superKeyTarget = "host"
     }
   }
 
@@ -71,7 +79,8 @@ Item {
       compactRows: root.compactRows,
       collapsedGroups: root.collapsedGroups,
       collapsedConfigHosts: root.collapsedConfigHosts,
-      notifyStatusChanges: root.notifyStatusChanges
+      notifyStatusChanges: root.notifyStatusChanges,
+      superKeyTarget: root.superKeyTarget
     }))
   }
 
@@ -107,6 +116,11 @@ Item {
 
   function setNotifyStatusChanges(value) {
     root.notifyStatusChanges = !!value
+    root._scheduleSave()
+  }
+
+  function setSuperKeyTarget(value) {
+    root.superKeyTarget = value === "system" ? "system" : "host"
     root._scheduleSave()
   }
 

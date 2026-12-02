@@ -94,7 +94,7 @@ Item {
       notes: b.notes || "",
       icon: b.icon || "",
       favorite: !!b.favorite,
-      protocol: (b.protocol === "rdp" || b.protocol === "vnc") ? b.protocol : "ssh",
+      protocol: (b.protocol === "rdp" || b.protocol === "vnc" || b.protocol === "gliff") ? b.protocol : "ssh",
       // Independent of `port` (the SSH port, written into ~/.ssh/config) --
       // deliberately, see BookmarkForm's own comment on why one shared port
       // field can't represent both SSH and RDP on the same host. JSON-only,
@@ -507,7 +507,7 @@ Item {
       notes: String(fields.notes || "").trim(),
       icon: String(fields.icon || "").trim(),
       favorite: !!fields.favorite,
-      protocol: (fields.protocol === "rdp" || fields.protocol === "vnc") ? fields.protocol : "ssh",
+      protocol: (fields.protocol === "rdp" || fields.protocol === "vnc" || fields.protocol === "gliff") ? fields.protocol : "ssh",
       rdpPort: String(fields.rdpPort || 3389),
       // .trim() only -- deliberately NOT run through _userRe (see
       // _normalizeBookmark's comment): a real Windows account name can

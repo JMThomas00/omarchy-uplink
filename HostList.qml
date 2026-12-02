@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Ui
 
 // Popup content: a small top header (Settings / Export-Import triggers),
 // then "Bookmarks" -- split into per-group sub-sections, editable/
@@ -52,6 +53,7 @@ Column {
   property bool opensshAvailable: true
   property bool fileManagerAvailable: true
   property bool remoteDesktopAvailable: true
+  property bool gliffAvailable: true
 
   signal connectRequested(string alias)
   signal pingRequested(string alias)
@@ -266,7 +268,43 @@ Column {
     // token height here reserves visibly more room than the icon needs,
     // showing up as extra dead space above "Bookmarks" (the next section
     // down, separated from this Item by the same Column's panelGap).
-    height: gearText.implicitHeight
+    height: Math.max(gearText.implicitHeight, superKeyRow.visible ? superKeyRow.implicitHeight : 0)
+
+    // Who gets Super combos in a FULLSCREEN RDP session: Omarchy ("System")
+    // or the remote machine ("Host"). Only fullscreen: in a window Hyprland
+    // keeps its own Super shortcuts either way (and a lone Super tap reaches
+    // the remote either way), confirmed live. Up here rather than inside
+    // Settings so it's one click from the popup; only shown once an RDP
+    // bookmark exists. Applies from the next connection -- xfreerdp3 takes
+    // the keyboard grab decision at launch.
+    Row {
+      id: superKeyRow
+      visible: root.remoteDesktopAvailable && root.settingsStoreRef !== null && root.bookmarkStoreRef !== null
+        && root.bookmarkStoreRef.bookmarks.some(function(b) { return b.protocol === "rdp" })
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.spacing.controlGap
+
+      Text {
+        text: "RDP fullscreen Super key"
+        color: Qt.darker(Color.foreground, 1.3)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      ButtonGroup {
+        anchors.verticalCenter: parent.verticalCenter
+        fontSize: Style.font.bodySmall
+        focusable: false
+        options: [
+          { value: "system", label: "System", tooltip: "Omarchy keeps Super combos in fullscreen. Applies from the next connection." },
+          { value: "host", label: "Host", tooltip: "The remote machine gets Super in fullscreen; Shift+Esc flips it back to Omarchy. Applies from the next connection." }
+        ]
+        value: root.settingsStoreRef ? root.settingsStoreRef.superKeyTarget : "host"
+        onChanged: function(value) { root.settingsStoreRef.setSuperKeyTarget(value) }
+      }
+    }
 
     Text {
       id: gearText
@@ -424,6 +462,7 @@ Column {
             compact: root.settingsStoreRef ? root.settingsStoreRef.compactRows : false
             fileManagerAvailable: root.fileManagerAvailable
             remoteDesktopAvailable: root.remoteDesktopAvailable
+            gliffAvailable: root.gliffAvailable
             bookmarkId: modelData.id
             host: root._displayHostForBookmark(modelData)
             dotColor: root.statusColorFor ? root.statusColorFor(host.status) : Color.muted

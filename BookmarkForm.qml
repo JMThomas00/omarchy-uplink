@@ -253,7 +253,9 @@ Item {
         spacing: Style.spacing.controlGap
 
         Repeater {
-          model: ["ssh", "rdp"]
+          // "gliff": Omarchy's own remote desktop over SSH, for another
+          // Omarchy machine -- launched as `gliff <alias>`, no extra fields.
+          model: ["ssh", "rdp", "gliff"]
 
           delegate: Rectangle {
             required property string modelData

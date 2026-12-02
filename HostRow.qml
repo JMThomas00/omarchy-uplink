@@ -48,6 +48,7 @@ Column {
   property bool compact: false
   property bool fileManagerAvailable: true
   property bool remoteDesktopAvailable: true
+  property bool gliffAvailable: true
   // Only meaningful when editable -- the bookmark's own stable id (distinct
   // from `host.alias`, which is the user-chosen, renameable label).
   property string bookmarkId: ""
@@ -212,7 +213,10 @@ Column {
   // horizontal position on almost every row. A fixed-size slot
   // that's merely disabled+dimmed when inapplicable keeps every row's
   // buttons in identical positions regardless of that row's own data.
+  // gliff (Omarchy-to-Omarchy) bookmarks use this same slot, gated on gliff
+  // being installed rather than xfreerdp3.
   readonly property bool remoteDesktopApplicable: root.editable && root.host && !!root.host.protocol && root.host.protocol !== "ssh"
+    && (root.host.protocol === "gliff" ? root.gliffAvailable : root.remoteDesktopAvailable)
 
   // Two-click delete confirm: first click arms it (icon fills urgent-red)
   // for a few seconds; a second click within that window actually deletes;
@@ -413,8 +417,8 @@ Column {
       // dims it instead of hiding it -- see that property's own comment.
       Rectangle {
         id: remoteDesktopButton
-        visible: root.remoteDesktopAvailable
-        width: Style.space(46)
+        visible: root.remoteDesktopAvailable || root.gliffAvailable
+        width: Style.space(50)
         height: Style.space(22)
         radius: Style.cornerRadius
         opacity: root.remoteDesktopApplicable ? 1.0 : 0.35
