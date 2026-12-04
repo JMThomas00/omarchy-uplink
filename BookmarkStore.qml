@@ -118,7 +118,12 @@ Item {
       // a real password could legitimately have leading/trailing
       // whitespace, and silently stripping it would corrupt it.
       password: b.password || "",
-      rdpPassword: b.rdpPassword || ""
+      rdpPassword: b.rdpPassword || "",
+      // gliff shares the clipboard both ways by default, which lets the
+      // remote host read whatever is on this machine's clipboard without a
+      // local paste. Off unless the user opts in for this bookmark; an
+      // older bookmark without the key loads as off.
+      gliffClipboard: b.gliffClipboard === true
     }
   }
 
@@ -516,7 +521,8 @@ Item {
       rdpUser: String(fields.rdpUser || "").trim(),
       // No .trim() -- see _normalizeBookmark's own comment.
       password: String(fields.password || ""),
-      rdpPassword: String(fields.rdpPassword || "")
+      rdpPassword: String(fields.rdpPassword || ""),
+      gliffClipboard: fields.gliffClipboard === true
     }
   }
 

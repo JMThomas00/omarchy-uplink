@@ -99,7 +99,8 @@ Column {
       rdpPort: bookmark.rdpPort,
       rdpUser: bookmark.rdpUser,
       password: bookmark.password,
-      rdpPassword: bookmark.rdpPassword
+      rdpPassword: bookmark.rdpPassword,
+      gliffClipboard: bookmark.gliffClipboard
     })
   }
 
@@ -512,6 +513,7 @@ Column {
       initialIcon: root._editingBookmark ? root._editingBookmark.icon : ""
       initialFavorite: root._editingBookmark ? root._editingBookmark.favorite : false
       initialProtocol: root._editingBookmark ? root._editingBookmark.protocol : "ssh"
+      initialGliffClipboard: root._editingBookmark ? root._editingBookmark.gliffClipboard === true : false
       initialRdpPort: root._editingBookmark ? root._editingBookmark.rdpPort : "3389"
       initialRdpUser: root._editingBookmark ? root._editingBookmark.rdpUser : ""
       initialPassword: root._editingBookmark ? root._editingBookmark.password : ""

@@ -23,6 +23,7 @@ Item {
   property string initialIcon: ""
   property bool initialFavorite: false
   property string initialProtocol: "ssh"
+  property bool initialGliffClipboard: false
   property string initialRdpPort: "3389"
   property string initialRdpUser: ""
   property string initialPassword: ""
@@ -37,6 +38,7 @@ Item {
   property bool advancedOpen: false
   property bool favoriteValue: false
   property string protocolValue: "ssh"
+  property bool gliffClipboardValue: false
   property bool passwordRevealed: false
   property bool rdpPasswordRevealed: false
 
@@ -51,6 +53,7 @@ Item {
       notes: notesField.text,
       favorite: root.favoriteValue,
       protocol: root.protocolValue,
+      gliffClipboard: root.gliffClipboardValue,
       rdpPort: rdpPortField.value,
       rdpUser: rdpUserField.text,
       password: passwordField.text,
@@ -103,6 +106,7 @@ Item {
     notesField.text = root.initialNotes
     root.favoriteValue = root.initialFavorite
     root.protocolValue = root.initialProtocol || "ssh"
+    root.gliffClipboardValue = root.initialGliffClipboard === true
     rdpPortField.value = Number(root.initialRdpPort) || 3389
     rdpUserField.text = root.initialRdpUser
     passwordField.text = root.initialPassword
@@ -282,6 +286,29 @@ Item {
               onClicked: root.protocolValue = modelData
             }
           }
+        }
+      }
+
+      // gliff shares the clipboard in both directions unless started with
+      // --no-clipboard, and the remote host can then read this machine's
+      // clipboard without a local paste. Off by default; opt in per
+      // bookmark, for machines you trust with it.
+      Text {
+        visible: root.protocolValue === "gliff"
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: (root.gliffClipboardValue ? "☑" : "☐") + " Share clipboard with this host"
+          + (root.gliffClipboardValue ? "  (it can read what you copy here)" : "")
+        color: root.gliffClipboardValue ? Color.accent : Qt.darker(Color.foreground, 1.3)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+
+        MouseArea {
+          anchors.fill: parent
+          anchors.margins: -Style.space(3)
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.gliffClipboardValue = !root.gliffClipboardValue
         }
       }
 

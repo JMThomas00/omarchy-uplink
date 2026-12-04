@@ -955,10 +955,20 @@ BarWidget {
   // apply as-is. Its own release hotkey (Shift+Esc; click the window to
   // recapture) handles the Super key. "--" so an alias can never be read as
   // an option; gliff reports its own connection errors in its window.
+  //
+  // gliff shares the clipboard both ways by default, so the remote host
+  // could read this machine's clipboard without a local paste. Pass
+  // --no-clipboard unless this bookmark opted in (gliffClipboard); a host
+  // with no matching bookmark gets the safe default too.
   function launchGliff(alias) {
     if (!alias || !root.gliffAvailable) return
+    var share = false
+    var bms = bookmarkStore.bookmarks || []
+    for (var i = 0; i < bms.length; i++)
+      if (bms[i].label === alias) { share = bms[i].gliffClipboard === true; break }
+    var args = share ? ["gliff", "--", String(alias)] : ["gliff", "--no-clipboard", "--", String(alias)]
     root._openOnEmptyWorkspace(function() {
-      Quickshell.execDetached(["gliff", "--", String(alias)])
+      Quickshell.execDetached(args)
     })
   }
 

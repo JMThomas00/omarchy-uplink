@@ -247,6 +247,10 @@ use each bookmark's delete button before uninstalling.
 - It mirrors the other machine's focused screen (whoever is logged in
   there sees Omarchy's remote-session indicator). **Shift+Esc** hands
   the keyboard back to your desktop; click the window to recapture it.
+- **Clipboard sharing is off by default** (Uplink starts gliff with
+  `--no-clipboard`). With it on, the other machine can read whatever you
+  copy here without you pasting. To turn it on for a host you trust, tick
+  **Share clipboard with this host** in that bookmark's form.
 
 #### Troubleshooting: black screen with only a moving cursor
 
