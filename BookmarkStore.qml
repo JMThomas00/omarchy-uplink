@@ -121,10 +121,30 @@ Item {
       rdpPassword: b.rdpPassword || "",
       // gliff shares the clipboard both ways by default, which lets the
       // remote host read whatever is on this machine's clipboard without a
-      // local paste. Off unless the user opts in for this bookmark; an
-      // older bookmark without the key loads as off.
-      gliffClipboard: b.gliffClipboard === true
+      // local paste. Off unless the user opted in for this exact
+      // destination: the opt-in stores the endpoint it was given for
+      // (gliffClipboardFor) and is dropped if that no longer matches. A
+      // bookmark without the key, or from before the fingerprint existed,
+      // loads as off.
+      gliffClipboard: root.clipboardAllowed(b),
+      gliffClipboardFor: root.clipboardAllowed(b) ? b.gliffClipboardFor : ""
     }
+  }
+
+  // The destination a gliff clipboard opt-in is bound to. gliff connects
+  // through the ~/.ssh/config alias (the label), which resolves to
+  // hostname/port/user, so a change to any of them is a different host.
+  function endpointKey(b) {
+    if (!b) return ""
+    return JSON.stringify([String(b.label || ""), String(b.hostname || ""), String(b.port || ""), String(b.user || "")])
+  }
+
+  function clipboardAllowed(b) {
+    return !!b && b.gliffClipboard === true && !!b.gliffClipboardFor && b.gliffClipboardFor === root.endpointKey(b)
+  }
+
+  function _withClipboard(b, on) {
+    return Object.assign({}, b, { gliffClipboard: !!on, gliffClipboardFor: on ? root.endpointKey(b) : "" })
   }
 
   function _applyLoadedBookmarks(raw) {
@@ -229,7 +249,10 @@ Item {
       var parsed = SshConfigBlockWriter.parseBlockFields(text.slice(found.beginIdx, found.endIdx))
       if (parsed.hostname === b.hostname && parsed.port === b.port && parsed.user === b.user) return b
       changed = true
-      return Object.assign({}, b, { hostname: parsed.hostname, port: parsed.port, user: parsed.user })
+      // The host behind this alias changed (hand-edit or backup restore), so
+      // a gliff clipboard opt-in given for the old one no longer applies.
+      return Object.assign({}, b, { hostname: parsed.hostname, port: parsed.port, user: parsed.user,
+                                    gliffClipboard: false, gliffClipboardFor: "" })
     })
     if (changed) root._scheduleSave()
   }
@@ -522,7 +545,11 @@ Item {
       // No .trim() -- see _normalizeBookmark's own comment.
       password: String(fields.password || ""),
       rdpPassword: String(fields.rdpPassword || ""),
-      gliffClipboard: fields.gliffClipboard === true
+      // Never taken from `fields`: those can come from an import file. Only
+      // the explicit clipboardOptIn argument of add/updateBookmark (a click
+      // on the form's checkbox) can turn it on.
+      gliffClipboard: false,
+      gliffClipboardFor: ""
     }
   }
 
@@ -559,23 +586,33 @@ Item {
 
   // Returns "" on success, or an error string (form should stay open and
   // display it).
-  function addBookmark(fields) {
+  // clipboardOptIn: true only when the user ticked "Share clipboard" in the
+  // form during this edit. Import calls this without it, so imported
+  // bookmarks always start with sharing off.
+  function addBookmark(fields, clipboardOptIn) {
     var error = root.validateFields(fields, null)
     if (error) return error
     var bookmark = root._fieldsToBookmark(root._generateId(), fields)
+    if (clipboardOptIn === true) bookmark = root._withClipboard(bookmark, true)
     root._writeBookmarkBlock(bookmark)
     root.bookmarks = root.bookmarks.concat([bookmark])
     root._scheduleSave()
     return ""
   }
 
-  function updateBookmark(id, fields) {
+  // An existing opt-in survives an edit only if the user left it ticked AND
+  // the destination is unchanged; pointing the bookmark somewhere else needs
+  // a fresh tick (clipboardOptIn) for the new host.
+  function updateBookmark(id, fields, clipboardOptIn) {
     var error = root.validateFields(fields, id)
     if (error) return error
     var target = null
     root.bookmarks = root.bookmarks.map(function(b) {
       if (b.id !== id) return b
       target = root._fieldsToBookmark(id, fields)
+      var keep = fields.gliffClipboard === true && root.clipboardAllowed(b)
+        && root.endpointKey(b) === root.endpointKey(target)
+      if (clipboardOptIn === true || keep) target = root._withClipboard(target, true)
       return target
     })
     if (!target) return "Bookmark not found."

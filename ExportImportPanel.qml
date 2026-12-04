@@ -91,15 +91,18 @@ Item {
     // Stripped by default, not just blanked -- an omitted key can't round-
     // trip back in via a careless re-import the way an empty string could
     // be mistaken for "no password" and then get silently overwritten.
-    var toWrite = bookmarks
-    if (!root.includePasswords) {
-      toWrite = bookmarks.map(function(b) {
-        var copy = Object.assign({}, b)
+    // Clipboard-sharing opt-ins never leave this machine: they're a choice
+    // about this machine's clipboard, and import ignores them anyway.
+    var toWrite = bookmarks.map(function(b) {
+      var copy = Object.assign({}, b)
+      delete copy.gliffClipboard
+      delete copy.gliffClipboardFor
+      if (!root.includePasswords) {
         delete copy.password
         delete copy.rdpPassword
-        return copy
-      })
-    }
+      }
+      return copy
+    })
     exportFile.path = path
     exportFile.setText(JSON.stringify({ bookmarks: toWrite }, null, 2))
     exportChmodProc.command = ["chmod", "600", path]
@@ -119,7 +122,8 @@ Item {
   // the SAME validated addBookmark() pipeline a manual add uses (charset/
   // collision checks, ~/.ssh/config block write-back included), so an
   // entry that fails validation (e.g. a label collision) is skipped, not
-  // fatal to the rest of the import.
+  // fatal to the rest of the import. No clipboardOptIn is passed, so an
+  // imported bookmark always starts with gliff clipboard sharing off.
   function _applyImport(raw) {
     var imported = 0
     var skipped = 0

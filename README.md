@@ -250,7 +250,11 @@ use each bookmark's delete button before uninstalling.
 - **Clipboard sharing is off by default** (Uplink starts gliff with
   `--no-clipboard`). With it on, the other machine can read whatever you
   copy here without you pasting. To turn it on for a host you trust, tick
-  **Share clipboard with this host** in that bookmark's form.
+  **Share clipboard with this host** in that bookmark's form. The choice
+  is tied to that destination: changing the bookmark's alias, host, port
+  or user (in the form, by hand in `~/.ssh/config`, or by restoring a
+  backup) turns it off again. Imported bookmarks always start with it off,
+  and exports leave it out.
 
 #### Troubleshooting: black screen with only a moving cursor
 

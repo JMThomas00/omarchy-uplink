@@ -39,29 +39,67 @@ Item {
   property bool favoriteValue: false
   property string protocolValue: "ssh"
   property bool gliffClipboardValue: false
+  // True once the user clicks the checkbox in this edit: the only way to
+  // grant clipboard sharing (see BookmarkStore.addBookmark).
+  property bool gliffClipboardTouched: false
+  // A permission loaded with the bookmark only covers its saved
+  // destination; once alias/host/port/user is edited it shows unticked
+  // until the user ticks it again for the new host.
+  readonly property bool endpointEdited:
+    labelField.text.trim() !== root.initialLabel
+    || hostField.text.trim() !== root.initialHostname
+    || root._numberNow(portField) !== (Number(root.initialPort) || 22)
+    || userField.text.trim() !== root.initialUser
+  readonly property bool gliffClipboardEffective:
+    root.gliffClipboardValue && (root.gliffClipboardTouched || !root.endpointEdited)
   property bool passwordRevealed: false
   property bool rdpPasswordRevealed: false
+
+  // The shared NumberField (qs.Ui) never writes user input back to its own
+  // `value` -- only its inner SpinBox changes, and only once the edit is
+  // committed (Enter/focus loss). Reading `portField.value` therefore always
+  // returned what _loadFields set, so a port edited here was silently saved
+  // as the old one. Read what is actually typed in the box instead.
+  function _numberNow(nf) {
+    var t = nf.field.contentItem ? String(nf.field.contentItem.text) : ""
+    var n = parseInt(t.replace(/[^0-9]/g, ""), 10)
+    return isNaN(n) ? nf.field.value : n
+  }
+
+  // Sets a NumberField's value AND its visible text. This form is one
+  // reused instance (see onVisibleChanged), so text typed while editing one
+  // bookmark could otherwise linger into the next. The text is re-bound to
+  // the SpinBox's displayText (not assigned a plain string, which would cut
+  // that link and leave the up/down arrows changing a value the box never
+  // shows).
+  function _setNumber(nf, v) {
+    nf.value = v
+    nf.field.value = v
+    if (nf.field.contentItem)
+      nf.field.contentItem.text = Qt.binding(function() { return nf.field.displayText })
+  }
 
   function _submit() {
     var fields = {
       label: labelField.text,
       hostname: hostField.text,
-      port: portField.value,
+      port: root._numberNow(portField),
       user: userField.text,
       group: groupField.text,
       icon: iconField.text,
       notes: notesField.text,
       favorite: root.favoriteValue,
       protocol: root.protocolValue,
-      gliffClipboard: root.gliffClipboardValue,
-      rdpPort: rdpPortField.value,
+      gliffClipboard: root.gliffClipboardEffective,
+      rdpPort: root._numberNow(rdpPortField),
       rdpUser: rdpUserField.text,
       password: passwordField.text,
       rdpPassword: rdpPasswordField.text
     }
+    var optIn = root.gliffClipboardTouched && root.gliffClipboardEffective
     var error = root.editingId
-      ? root.bookmarkStore.updateBookmark(root.editingId, fields)
-      : root.bookmarkStore.addBookmark(fields)
+      ? root.bookmarkStore.updateBookmark(root.editingId, fields, optIn)
+      : root.bookmarkStore.addBookmark(fields, optIn)
     if (error) {
       root.errorText = error
       return
@@ -99,7 +137,7 @@ Item {
     if (!root.visible) return
     labelField.text = root.initialLabel
     hostField.text = root.initialHostname
-    portField.value = Number(root.initialPort) || 22
+    root._setNumber(portField, Number(root.initialPort) || 22)
     userField.text = root.initialUser
     groupField.text = root.initialGroup
     iconField.text = root.initialIcon
@@ -107,7 +145,8 @@ Item {
     root.favoriteValue = root.initialFavorite
     root.protocolValue = root.initialProtocol || "ssh"
     root.gliffClipboardValue = root.initialGliffClipboard === true
-    rdpPortField.value = Number(root.initialRdpPort) || 3389
+    root.gliffClipboardTouched = false
+    root._setNumber(rdpPortField, Number(root.initialRdpPort) || 3389)
     rdpUserField.text = root.initialRdpUser
     passwordField.text = root.initialPassword
     rdpPasswordField.text = root.initialRdpPassword
@@ -297,9 +336,10 @@ Item {
         visible: root.protocolValue === "gliff"
         width: parent.width
         wrapMode: Text.WordWrap
-        text: (root.gliffClipboardValue ? "☑" : "☐") + " Share clipboard with this host"
-          + (root.gliffClipboardValue ? "  (it can read what you copy here)" : "")
-        color: root.gliffClipboardValue ? Color.accent : Qt.darker(Color.foreground, 1.3)
+        text: (root.gliffClipboardEffective ? "☑" : "☐") + " Share clipboard with this host"
+          + (root.gliffClipboardEffective ? "  (it can read what you copy here)"
+             : (root.gliffClipboardValue && root.endpointEdited ? "  (turned off: destination changed)" : ""))
+        color: root.gliffClipboardEffective ? Color.accent : Qt.darker(Color.foreground, 1.3)
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
 
@@ -308,7 +348,10 @@ Item {
           anchors.margins: -Style.space(3)
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.gliffClipboardValue = !root.gliffClipboardValue
+          onClicked: {
+            root.gliffClipboardValue = !root.gliffClipboardEffective
+            root.gliffClipboardTouched = true
+          }
         }
       }
 
