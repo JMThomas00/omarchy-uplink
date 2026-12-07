@@ -39,19 +39,25 @@ Item {
   property bool favoriteValue: false
   property string protocolValue: "ssh"
   property bool gliffClipboardValue: false
-  // True once the user clicks the checkbox in this edit: the only way to
-  // grant clipboard sharing (see BookmarkStore.addBookmark).
-  property bool gliffClipboardTouched: false
-  // A permission loaded with the bookmark only covers its saved
-  // destination; once alias/host/port/user is edited it shows unticked
-  // until the user ticks it again for the new host.
+  // The destination on screen at the moment the user ticked the box in
+  // this edit ("" = not ticked in this edit). A tick is the only way to
+  // grant clipboard sharing (see BookmarkStore.addBookmark), and it covers
+  // only that destination: edit alias/host/port/user afterwards and it no
+  // longer applies until ticked again.
+  property string gliffClipboardGrantedFor: ""
+  readonly property string formEndpointKey: JSON.stringify([labelField.text.trim(), hostField.text.trim(),
+    String(root._numberNow(portField)), userField.text.trim()])
+  // A permission loaded with the bookmark likewise covers only its saved
+  // destination.
   readonly property bool endpointEdited:
     labelField.text.trim() !== root.initialLabel
     || hostField.text.trim() !== root.initialHostname
     || root._numberNow(portField) !== (Number(root.initialPort) || 22)
     || userField.text.trim() !== root.initialUser
   readonly property bool gliffClipboardEffective:
-    root.gliffClipboardValue && (root.gliffClipboardTouched || !root.endpointEdited)
+    root.gliffClipboardValue && (root.gliffClipboardGrantedFor !== ""
+      ? root.gliffClipboardGrantedFor === root.formEndpointKey
+      : !root.endpointEdited)
   property bool passwordRevealed: false
   property bool rdpPasswordRevealed: false
 
@@ -96,7 +102,7 @@ Item {
       password: passwordField.text,
       rdpPassword: rdpPasswordField.text
     }
-    var optIn = root.gliffClipboardTouched && root.gliffClipboardEffective
+    var optIn = root.gliffClipboardGrantedFor !== "" && root.gliffClipboardEffective
     var error = root.editingId
       ? root.bookmarkStore.updateBookmark(root.editingId, fields, optIn)
       : root.bookmarkStore.addBookmark(fields, optIn)
@@ -145,7 +151,7 @@ Item {
     root.favoriteValue = root.initialFavorite
     root.protocolValue = root.initialProtocol || "ssh"
     root.gliffClipboardValue = root.initialGliffClipboard === true
-    root.gliffClipboardTouched = false
+    root.gliffClipboardGrantedFor = ""
     root._setNumber(rdpPortField, Number(root.initialRdpPort) || 3389)
     rdpUserField.text = root.initialRdpUser
     passwordField.text = root.initialPassword
@@ -338,7 +344,7 @@ Item {
         wrapMode: Text.WordWrap
         text: (root.gliffClipboardEffective ? "☑" : "☐") + " Share clipboard with this host"
           + (root.gliffClipboardEffective ? "  (it can read what you copy here)"
-             : (root.gliffClipboardValue && root.endpointEdited ? "  (turned off: destination changed)" : ""))
+             : (root.gliffClipboardValue ? "  (turned off: destination changed)" : ""))
         color: root.gliffClipboardEffective ? Color.accent : Qt.darker(Color.foreground, 1.3)
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
@@ -349,8 +355,9 @@ Item {
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
           onClicked: {
-            root.gliffClipboardValue = !root.gliffClipboardEffective
-            root.gliffClipboardTouched = true
+            var on = !root.gliffClipboardEffective
+            root.gliffClipboardValue = on
+            root.gliffClipboardGrantedFor = on ? root.formEndpointKey : ""
           }
         }
       }

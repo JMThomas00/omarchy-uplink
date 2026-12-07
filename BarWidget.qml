@@ -959,18 +959,73 @@ BarWidget {
   // gliff shares the clipboard both ways by default, so the remote host
   // could read this machine's clipboard without a local paste. Pass
   // --no-clipboard unless this bookmark opted in for its current
-  // destination (BookmarkStore.clipboardAllowed); a host with no matching
-  // bookmark gets the safe default too.
+  // destination (BookmarkStore.clipboardAllowed) AND OpenSSH, asked fresh
+  // right now, still sends the alias exactly there. gliff connects through
+  // ssh, so an earlier Host/Match block or an Include elsewhere in the
+  // config can redirect the alias without touching the bookmark's own
+  // fields; the saved fields alone aren't proof of where it goes. A host
+  // with no matching bookmark gets the safe default too.
   function launchGliff(alias) {
     if (!alias || !root.gliffAvailable) return
-    var share = false
+    var bm = null
     var bms = bookmarkStore.bookmarks || []
     for (var i = 0; i < bms.length; i++)
-      if (bms[i].label === alias) { share = bookmarkStore.clipboardAllowed(bms[i]); break }
+      if (bms[i].label === alias) { bm = bms[i]; break }
+    if (!bm || !bookmarkStore.clipboardAllowed(bm)) { root._startGliff(alias, false); return }
+    var proc = gliffVerifyComponent.createObject(root, { bookmark: bm })
+    if (!proc) { root._startGliff(alias, false); return }
+    proc.running = true
+  }
+
+  function _startGliff(alias, share) {
     var args = share ? ["gliff", "--", String(alias)] : ["gliff", "--no-clipboard", "--", String(alias)]
     root._openOnEmptyWorkspace(function() {
       Quickshell.execDetached(args)
     })
+  }
+
+  // "" when ssh -G's answer matches the destination the clipboard consent
+  // was given for, otherwise a short reason. Uplink never writes
+  // ProxyJump/ProxyCommand into its own blocks, so either one showing up
+  // means some other part of the config is routing this alias.
+  function _gliffDestinationMismatch(bm, raw) {
+    var r = SshConfigParser.parseResolvedConfig(raw)
+    if (!r.hostname) return "OpenSSH could not resolve it"
+    var wantUser = bm.user || Quickshell.env("USER") || ""
+    if (r.hostname.toLowerCase() !== String(bm.hostname).toLowerCase())
+      return "OpenSSH sends it to " + r.hostname + ", not " + bm.hostname
+    if (String(r.port) !== String(bm.port || 22))
+      return "OpenSSH uses port " + r.port + ", not " + (bm.port || 22)
+    if (r.user !== wantUser)
+      return "OpenSSH logs in as " + r.user + ", not " + wantUser
+    if (r.proxyjump || r.proxycommand)
+      return "OpenSSH routes it through a proxy (" + (r.proxyjump || r.proxycommand) + ")"
+    return ""
+  }
+
+  Component {
+    id: gliffVerifyComponent
+    Process {
+      id: vproc
+      property var bookmark: null
+      property string capturedText: ""
+      command: ["ssh", "-G", "--", String(vproc.bookmark ? vproc.bookmark.label : "")]
+      stdout: StdioCollector {
+        waitForEnd: true
+        onStreamFinished: vproc.capturedText = text
+      }
+      onExited: function(exitCode, exitStatus) {
+        var alias = vproc.bookmark.label
+        var why = exitCode === 0 ? root._gliffDestinationMismatch(vproc.bookmark, vproc.capturedText) : "OpenSSH could not resolve it"
+        if (why !== "") {
+          var omarchyPath = Quickshell.env("OMARCHY_PATH")
+          Quickshell.execDetached([omarchyPath + "/bin/omarchy-notification-send", "-u", "normal", "--app-name", "Uplink",
+            alias + ": clipboard sharing off for this connection", why + ". Fix ~/.ssh/config or re-confirm sharing in the bookmark."])
+        }
+        root._startGliff(alias, why === "")
+        vproc.destroy()
+      }
+    }
   }
 
   // ------------------------------------------------------------------ ping

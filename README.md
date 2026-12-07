@@ -255,6 +255,11 @@ use each bookmark's delete button before uninstalling.
   or user (in the form, by hand in `~/.ssh/config`, or by restoring a
   backup) turns it off again. Imported bookmarks always start with it off,
   and exports leave it out.
+- Before each connection with sharing on, Uplink asks OpenSSH (`ssh -G`)
+  where the alias really goes. If another part of your SSH config (an
+  earlier `Host`/`Match` block, an `Include`, a ProxyJump/ProxyCommand)
+  sends it somewhere other than the host, port and user you approved,
+  that connection starts with sharing off and a notification says why.
 
 #### Troubleshooting: black screen with only a moving cursor
 

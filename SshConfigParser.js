@@ -70,14 +70,17 @@ function parseHostAliases(raw) {
 // ssh would use to actually connect (Include/Match/defaults already applied).
 function parseResolvedConfig(raw) {
   var lines = String(raw || "").split("\n")
-  var result = { hostname: "", port: "22", user: "" }
+  var result = { hostname: "", port: "22", user: "", proxyjump: "", proxycommand: "" }
   for (var i = 0; i < lines.length; i++) {
-    var m = lines[i].match(/^\s*(hostname|port|user)\s+(\S+)/i)
+    var m = lines[i].match(/^\s*(hostname|port|user|proxyjump|proxycommand)\s+(.+?)\s*$/i)
     if (!m) continue
     var key = m[1].toLowerCase()
-    if (key === "hostname") result.hostname = m[2]
-    else if (key === "port") result.port = m[2]
-    else if (key === "user") result.user = m[2]
+    if (key === "hostname") result.hostname = m[2].split(/\s+/)[0]
+    else if (key === "port") result.port = m[2].split(/\s+/)[0]
+    else if (key === "user") result.user = m[2].split(/\s+/)[0]
+    // `none` is how ssh -G spells "unset"; anything else routes the
+    // connection through another hop.
+    else if (m[2].toLowerCase() !== "none") result[key] = m[2]
   }
   return result
 }
