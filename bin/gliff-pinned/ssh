@@ -1,0 +1,43 @@
+#!/bin/bash
+# Uplink: the `ssh` a gliff window with clipboard sharing sees first on its
+# PATH (BarWidget.launchGliff). gliff runs `ssh ... -- <alias> gliff-server
+# ...`; this pins that connection to the endpoint the user approved sharing
+# with, whatever ~/.ssh/config says. Command-line -o options win over every
+# config file (first value obtained is used), so an Include, an earlier
+# Host/Match block or an edit made after Uplink's check cannot point the
+# alias anywhere else. StrictHostKeyChecking=yes means the connection only
+# proceeds if that host proves it is the machine already in known_hosts;
+# an unknown or changed key fails instead of being accepted.
+#
+#   UPLINK_PIN_ALIAS/HOSTNAME/PORT/USER  set by Uplink for this window only
+set -euo pipefail
+
+real=/usr/bin/ssh
+for v in UPLINK_PIN_ALIAS UPLINK_PIN_HOSTNAME UPLINK_PIN_PORT UPLINK_PIN_USER; do
+  if [[ -z ${!v:-} ]]; then
+    echo "uplink: $v not set; refusing to connect with clipboard sharing on" >&2
+    exit 1
+  fi
+done
+
+# The destination is the argument after "--" (gliff always passes one).
+dest=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ ${args[i]} == "--" ]]; then dest=${args[i+1]:-}; break; fi
+done
+if [[ $dest != "$UPLINK_PIN_ALIAS" ]]; then
+  # A second tab opened inside this window: its clipboard sharing was
+  # approved for one host only.
+  echo "uplink: this gliff window shares the clipboard with $UPLINK_PIN_ALIAS only; open other hosts from Uplink" >&2
+  exit 1
+fi
+
+exec "$real" \
+  -o "HostName=$UPLINK_PIN_HOSTNAME" \
+  -o "Port=$UPLINK_PIN_PORT" \
+  -o "User=$UPLINK_PIN_USER" \
+  -o ProxyJump=none \
+  -o ProxyCommand=none \
+  -o StrictHostKeyChecking=yes \
+  "$@"

@@ -957,31 +957,64 @@ BarWidget {
   // an option; gliff reports its own connection errors in its window.
   //
   // gliff shares the clipboard both ways by default, so the remote host
-  // could read this machine's clipboard without a local paste. Pass
-  // --no-clipboard unless this bookmark opted in for its current
-  // destination (BookmarkStore.clipboardAllowed) AND OpenSSH, asked fresh
-  // right now, still sends the alias exactly there. gliff connects through
-  // ssh, so an earlier Host/Match block or an Include elsewhere in the
-  // config can redirect the alias without touching the bookmark's own
-  // fields; the saved fields alone aren't proof of where it goes. A host
-  // with no matching bookmark gets the safe default too.
-  function launchGliff(alias) {
-    if (!alias || !root.gliffAvailable) return
-    var bm = null
+  // could read this machine's clipboard without a local paste. Sharing is
+  // passed through only when all of this holds AT THE MOMENT gliff starts:
+  //
+  //  1. The bookmark, looked up again in the live store (not a copy taken
+  //     when the button was clicked), still has consent for its current
+  //     destination (BookmarkStore.clipboardAllowed). The workspace switch
+  //     happens BEFORE these checks, and the final check and the launch run
+  //     in the same synchronous step, so a revocation saved while a launch
+  //     is pending is honoured.
+  //  2. A fresh `ssh -G` resolves the alias to exactly that host, port and
+  //     user with no proxy -- otherwise the user gets a notification saying
+  //     what differs, and sharing stays off.
+  //  3. gliff's own ssh connection is pinned to that endpoint: it runs with
+  //     bin/gliff-pinned first on PATH, whose `ssh` forces HostName/Port/
+  //     User, disables ProxyJump/ProxyCommand and requires the host key
+  //     already in known_hosts (StrictHostKeyChecking=yes). A config edit
+  //     made after step 2 can't redirect the connection that actually
+  //     authenticates. See that script.
+  //
+  // Anything else -- no bookmark, no consent, a failed check -- starts gliff
+  // with --no-clipboard and plain ssh.
+  readonly property string _gliffPinnedDir:
+    decodeURIComponent(Qt.resolvedUrl("bin/gliff-pinned").toString().replace(/^[a-z]+:\/\//, ""))
+
+  function _liveBookmark(alias) {
     var bms = bookmarkStore.bookmarks || []
     for (var i = 0; i < bms.length; i++)
-      if (bms[i].label === alias) { bm = bms[i]; break }
-    if (!bm || !bookmarkStore.clipboardAllowed(bm)) { root._startGliff(alias, false); return }
-    var proc = gliffVerifyComponent.createObject(root, { bookmark: bm })
-    if (!proc) { root._startGliff(alias, false); return }
-    proc.running = true
+      if (bms[i].label === alias) return bms[i]
+    return null
   }
 
-  function _startGliff(alias, share) {
-    var args = share ? ["gliff", "--", String(alias)] : ["gliff", "--no-clipboard", "--", String(alias)]
+  function launchGliff(alias) {
+    if (!alias || !root.gliffAvailable) return
+    alias = String(alias)
     root._openOnEmptyWorkspace(function() {
-      Quickshell.execDetached(args)
+      var bm = root._liveBookmark(alias)
+      if (!bm || !bookmarkStore.clipboardAllowed(bm)) { root._startGliff(alias, null); return }
+      var proc = gliffVerifyComponent.createObject(root, { hostAlias: alias, command: ["ssh", "-G", "--", alias] })
+      if (!proc) { root._startGliff(alias, null); return }
+      proc.running = true
     })
+  }
+
+  // pin: null for a plain --no-clipboard launch, else the bookmark whose
+  // endpoint the connection is pinned to.
+  function _startGliff(alias, pin) {
+    if (!pin) {
+      Quickshell.execDetached(["gliff", "--no-clipboard", "--", alias])
+      return
+    }
+    var user = pin.user || Quickshell.env("USER") || ""
+    Quickshell.execDetached(["env",
+      "PATH=" + root._gliffPinnedDir + ":" + (Quickshell.env("PATH") || "/usr/bin"),
+      "UPLINK_PIN_ALIAS=" + alias,
+      "UPLINK_PIN_HOSTNAME=" + String(pin.hostname),
+      "UPLINK_PIN_PORT=" + String(pin.port || 22),
+      "UPLINK_PIN_USER=" + user,
+      "gliff", "--", alias])
   }
 
   // "" when ssh -G's answer matches the destination the clipboard consent
@@ -1007,22 +1040,27 @@ BarWidget {
     id: gliffVerifyComponent
     Process {
       id: vproc
-      property var bookmark: null
+      property string hostAlias: ""
       property string capturedText: ""
-      command: ["ssh", "-G", "--", String(vproc.bookmark ? vproc.bookmark.label : "")]
       stdout: StdioCollector {
         waitForEnd: true
         onStreamFinished: vproc.capturedText = text
       }
       onExited: function(exitCode, exitStatus) {
-        var alias = vproc.bookmark.label
-        var why = exitCode === 0 ? root._gliffDestinationMismatch(vproc.bookmark, vproc.capturedText) : "OpenSSH could not resolve it"
-        if (why !== "") {
+        var alias = vproc.hostAlias
+        // Re-read consent now, after the probe, and launch in this same
+        // step: nothing can change it between this check and the launch.
+        var bm = root._liveBookmark(alias)
+        var why = ""
+        if (!bm || !bookmarkStore.clipboardAllowed(bm)) why = "sharing was turned off for this host"
+        else if (exitCode !== 0) why = "OpenSSH could not resolve it"
+        else why = root._gliffDestinationMismatch(bm, vproc.capturedText)
+        if (why !== "" && bm && bookmarkStore.clipboardAllowed(bm)) {
           var omarchyPath = Quickshell.env("OMARCHY_PATH")
           Quickshell.execDetached([omarchyPath + "/bin/omarchy-notification-send", "-u", "normal", "--app-name", "Uplink",
             alias + ": clipboard sharing off for this connection", why + ". Fix ~/.ssh/config or re-confirm sharing in the bookmark."])
         }
-        root._startGliff(alias, why === "")
+        root._startGliff(alias, why === "" ? bm : null)
         vproc.destroy()
       }
     }

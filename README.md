@@ -260,6 +260,12 @@ use each bookmark's delete button before uninstalling.
   earlier `Host`/`Match` block, an `Include`, a ProxyJump/ProxyCommand)
   sends it somewhere other than the host, port and user you approved,
   that connection starts with sharing off and a notification says why.
+- With sharing on, gliff's own SSH connection is also pinned to that
+  host, port and user (overriding anything in your SSH config), and it
+  only connects if the host's key is already in `~/.ssh/known_hosts`. So
+  `ssh <alias>` to a new machine once before turning sharing on for it.
+  A window opened with sharing only connects to that one host; open other
+  machines from Uplink.
 
 #### Troubleshooting: black screen with only a moving cursor
 
