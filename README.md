@@ -72,32 +72,33 @@ connections too, right alongside them.
 
 ## Requirements
 
-Everything below except `openssh` is either already part of a stock
-Omarchy install or a fully optional integration this plugin detects on
-its own -- the corresponding button/feature simply doesn't appear if the
-tool it needs isn't installed, with one deliberate exception (see below).
+Nothing to install for the core feature: `openssh` is on every stock
+Omarchy install (it's a dependency of Omarchy's own base `gliff`
+package). Everything else below is an optional integration this plugin
+detects on its own -- the button/feature it powers simply doesn't appear
+if the tool isn't installed.
 
 | Tool | Needed for | On a stock Omarchy install? |
 |---|---|---|
-| `openssh` (`ssh`) | Everything -- this is the plugin's core feature | **Not included by default.** Not in Omarchy's own base package list, and nothing else Omarchy installs pulls it in either. Install with `sudo pacman -S openssh`. |
-| `nautilus` | Browse (SFTP) button | Yes -- ships with Omarchy already. |
+| `openssh` (`ssh`) | Everything -- this is the plugin's core feature | Yes -- pulled in by Omarchy's base `gliff` package. |
+| `gliff` | GLIFF button (remote desktop to another Omarchy machine) | Yes -- an Omarchy base package, on both ends. |
+| `nautilus` | Browse (SFTP) button | No -- Omarchy now ships its own Files app instead. `sudo pacman -S nautilus` |
 | `sshpass` | Non-interactive login for a bookmark with a stored SSH password (optional even among optional features -- SSH still works without it, just prompts interactively) | No -- `sudo pacman -S sshpass` |
 | `freerdp` (provides `xfreerdp3`) | RDP button, and its audio/video | No -- `sudo pacman -S freerdp` |
-| `gliff` | GLIFF button (remote desktop to another Omarchy machine) | Yes -- an Omarchy base package, on both ends. |
 
-Get every feature working in one shot (`nautilus` is included too, in
-case you're on a non-stock setup that's missing it):
+Get every optional feature working in one shot:
 
 ```bash
-sudo pacman -S --needed openssh sshpass freerdp nautilus
+sudo pacman -S --needed sshpass freerdp nautilus
 ```
 
 **The `openssh` exception:** every other tool above degrades gracefully
 -- its one feature is simply unavailable, dimmed, or hidden, with
 everything else working normally. `openssh` doesn't get that treatment,
 since it's not "one feature" but the plugin's entire reason to exist --
-instead, a clear red banner appears at the top of the popup if it's
-missing ("openssh not found..."), rather than silently leaving every
+instead, if it's ever missing (a non-stock setup, or someone removed
+it), a clear red banner appears at the top of the popup ("openssh not
+found..."), rather than silently leaving every
 host stuck on "checking" forever with no visible explanation.
 
 ## Installation
