@@ -8,6 +8,10 @@
 # alias anywhere else. StrictHostKeyChecking=yes means the connection only
 # proceeds if that host proves it is the machine already in known_hosts;
 # an unknown or changed key fails instead of being accepted.
+# ControlPath=none/ControlMaster=no turn off OpenSSH connection sharing:
+# otherwise a ControlMaster set up in ~/.ssh/config could carry this session
+# over an existing connection, skipping the fresh authentication and host-key
+# check above.
 #
 #   UPLINK_PIN_ALIAS/HOSTNAME/PORT/USER  set by Uplink for this window only
 set -euo pipefail
@@ -40,4 +44,6 @@ exec "$real" \
   -o ProxyJump=none \
   -o ProxyCommand=none \
   -o StrictHostKeyChecking=yes \
+  -o ControlMaster=no \
+  -o ControlPath=none \
   "$@"
